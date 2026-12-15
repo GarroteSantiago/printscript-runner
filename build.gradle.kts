@@ -69,6 +69,27 @@ tasks.jacocoTestReport {
     }
 }
 
+// Un mínimo de cobertura: si baja, `check` falla. Los tests de Testcontainers cuentan en CI (hay Docker)
+tasks.jacocoTestCoverageVerification {
+    dependsOn(tasks.jacocoTestReport)
+    violationRules {
+        rule {
+            limit {
+                counter = "INSTRUCTION"
+                minimum = "0.85".toBigDecimal()
+            }
+            limit {
+                counter = "BRANCH"
+                minimum = "0.65".toBigDecimal()
+            }
+        }
+    }
+}
+
+tasks.check {
+    dependsOn(tasks.jacocoTestCoverageVerification)
+}
+
 tasks.bootJar {
     archiveFileName = "app.jar"
 }
