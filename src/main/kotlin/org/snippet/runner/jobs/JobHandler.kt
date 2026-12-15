@@ -39,7 +39,14 @@ class JobHandler(
             val (type, job) = message
             log.info(
                 "Received {} job {} of snippet {} from {} (entry {}): PrintScript {}, {} chars of code, {} rules",
-                type, job.jobId, job.snippetId, Streams.JOBS, entry.id, job.version, job.content.length, job.rules.size,
+                type,
+                job.jobId,
+                job.snippetId,
+                Streams.JOBS,
+                entry.id,
+                job.version,
+                job.content.length,
+                job.rules.size,
             )
             val startedAt = System.nanoTime()
             val result =
@@ -47,13 +54,21 @@ class JobHandler(
                     val outcome = run(type, job)
                     log.info(
                         "Ran {} job {} of snippet {} in {} ms: {}",
-                        type, job.jobId, job.snippetId, millisSince(startedAt), describe(outcome),
+                        type,
+                        job.jobId,
+                        job.snippetId,
+                        millisSince(startedAt),
+                        describe(outcome),
                     )
                     JobResult(job.jobId, job.snippetId, ResultStatus.OK, result = outcome)
                 } catch (e: ApiException) {
                     log.warn(
                         "{} job {} of snippet {} was rejected after {} ms, so its result is FAILED (retrying would give the same answer): {}",
-                        type, job.jobId, job.snippetId, millisSince(startedAt), e.message,
+                        type,
+                        job.jobId,
+                        job.snippetId,
+                        millisSince(startedAt),
+                        e.message,
                     )
                     JobResult(job.jobId, job.snippetId, ResultStatus.FAILED, error = e.message)
                 }
@@ -109,7 +124,12 @@ class JobHandler(
         val entryId = streams.add(Streams.RESULTS, fields, properties.maxLength)
         log.info(
             "Published the {} result of {} job {} of snippet {} to {} (entry {}); the Snippet Service takes it from there",
-            result.status, type, result.jobId, result.snippetId, Streams.RESULTS, entryId,
+            result.status,
+            type,
+            result.jobId,
+            result.snippetId,
+            Streams.RESULTS,
+            entryId,
         )
     }
 
@@ -118,7 +138,10 @@ class JobHandler(
     /** What a result says, in words, for the log: counts instead of the code or the outputs. */
     private fun describe(outcome: Any): String =
         when (outcome) {
-            is ValidationResult -> if (outcome.valid) "the code is valid" else "the code is invalid, ${outcome.diagnostics.size} diagnostics"
+            is ValidationResult -> {
+                if (outcome.valid) "the code is valid" else "the code is invalid, ${outcome.diagnostics.size} diagnostics"
+            }
+
             is LintResponse -> "${outcome.violations.size} lint violations"
             is FormatResponse -> "formatted to ${outcome.content.length} chars"
             is TestJobResult -> "test ${outcome.testId} ${outcome.status}, ${outcome.outputs.size} outputs"
