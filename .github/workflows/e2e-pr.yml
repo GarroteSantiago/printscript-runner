@@ -1,0 +1,13 @@
+name: E2E antes de prod
+
+# Antes de mergear a prod: la colección de Bruno y los tests de Cypress contra el sistema completo (compose
+# con el login local), con las imágenes dev, que son lo que se está por promover. El workflow vive en
+# snippet-searcher-infra (e2e.yml) y lo usan los cinco repos.
+on:
+  pull_request:
+    branches: [prod]
+
+jobs:
+  e2e:
+    uses: GarroteSantiago/snippet-searcher-infra/.github/workflows/e2e.yml@dev
+    secrets: inherit

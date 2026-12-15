@@ -13,6 +13,7 @@ import org.snippet.runner.common.streams.StreamProperties
 import org.snippet.runner.printscript.FormatResponse
 import org.snippet.runner.printscript.LintResponse
 import org.snippet.runner.printscript.PrintScriptRunner
+import org.snippet.runner.printscript.ValidationResult
 import java.util.UUID
 
 /**
@@ -36,11 +37,39 @@ class JobHandler(
         withCorrelationId(entry) { correlationId ->
             val message = parse(entry) ?: return@withCorrelationId
             val (type, job) = message
+            log.info(
+                "Received {} job {} of snippet {} from {} (entry {}): PrintScript {}, {} chars of code, {} rules",
+                type,
+                job.jobId,
+                job.snippetId,
+                Streams.JOBS,
+                entry.id,
+                job.version,
+                job.content.length,
+                job.rules.size,
+            )
+            val startedAt = System.nanoTime()
             val result =
                 try {
-                    JobResult(job.jobId, job.snippetId, ResultStatus.OK, result = run(type, job))
+                    val outcome = run(type, job)
+                    log.info(
+                        "Ran {} job {} of snippet {} in {} ms: {}",
+                        type,
+                        job.jobId,
+                        job.snippetId,
+                        millisSince(startedAt),
+                        describe(outcome),
+                    )
+                    JobResult(job.jobId, job.snippetId, ResultStatus.OK, result = outcome)
                 } catch (e: ApiException) {
-                    log.info("{} job {} of snippet {} failed: {}", type, job.jobId, job.snippetId, e.message)
+                    log.warn(
+                        "{} job {} of snippet {} was rejected after {} ms, so its result is FAILED (retrying would give the same answer): {}",
+                        type,
+                        job.jobId,
+                        job.snippetId,
+                        millisSince(startedAt),
+                        e.message,
+                    )
                     JobResult(job.jobId, job.snippetId, ResultStatus.FAILED, error = e.message)
                 }
             publish(correlationId, type, result)
@@ -92,9 +121,32 @@ class JobHandler(
                 Streams.CORRELATION_ID to correlationId,
                 Streams.PAYLOAD to json.writeValueAsString(result),
             )
-        streams.add(Streams.RESULTS, fields, properties.maxLength)
-        log.info("{} job {} of snippet {}: {}", type, result.jobId, result.snippetId, result.status)
+        val entryId = streams.add(Streams.RESULTS, fields, properties.maxLength)
+        log.info(
+            "Published the {} result of {} job {} of snippet {} to {} (entry {}); the Snippet Service takes it from there",
+            result.status,
+            type,
+            result.jobId,
+            result.snippetId,
+            Streams.RESULTS,
+            entryId,
+        )
     }
+
+    private fun millisSince(startedAt: Long) = (System.nanoTime() - startedAt) / 1_000_000
+
+    /** What a result says, in words, for the log: counts instead of the code or the outputs. */
+    private fun describe(outcome: Any): String =
+        when (outcome) {
+            is ValidationResult -> {
+                if (outcome.valid) "the code is valid" else "the code is invalid, ${outcome.diagnostics.size} diagnostics"
+            }
+
+            is LintResponse -> "${outcome.violations.size} lint violations"
+            is FormatResponse -> "formatted to ${outcome.content.length} chars"
+            is TestJobResult -> "test ${outcome.testId} ${outcome.status}, ${outcome.outputs.size} outputs"
+            else -> outcome.javaClass.simpleName
+        }
 
     /** null (logged) when the entry can't be understood: without a jobId there is nobody to answer, so it's just acked. */
     private fun parse(entry: StreamEntry): Pair<JobType, Job>? {
